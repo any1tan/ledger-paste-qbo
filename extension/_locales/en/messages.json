@@ -1,0 +1,8 @@
+{
+  "extensionName": {
+    "message": "Ledger Paste – Statement Cleaner & QBO Exporter"
+  },
+  "extensionDescription": {
+    "message": "Check pasted USD checking transactions for balance gaps and duplicates, then export CSV, QBO or balanced IIF entries locally."
+  }
+}

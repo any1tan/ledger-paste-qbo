@@ -1,0 +1,36 @@
+{
+  "name": "ledger-paste-qbo",
+  "version": "1.0.1",
+  "type": "module",
+  "description": "Offline CSV/TSV bank statement reconciler with duplicate/gap checks and CSV/IIF/QBO conversion — Chrome/Edge MV3 extension and zero-dependency CLI.",
+  "license": "MIT",
+  "homepage": "https://bankstatementextractor.com/mac",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/any1tan/ledger-paste-qbo.git"
+  },
+  "bugs": {
+    "url": "https://github.com/any1tan/ledger-paste-qbo/issues"
+  },
+  "bin": {
+    "ledger-paste-qbo": "./bin/cli.mjs"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.mjs"
+  },
+  "keywords": [
+    "bank-statement",
+    "qbo",
+    "quickbooks",
+    "iif",
+    "csv",
+    "bookkeeping",
+    "reconciliation",
+    "chrome-extension",
+    "cli",
+    "offline"
+  ]
+}

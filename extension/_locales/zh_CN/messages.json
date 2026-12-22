@@ -1,0 +1,8 @@
+{
+  "extensionName": {
+    "message": "Ledger Paste – 银行流水核对与 QBO 导出"
+  },
+  "extensionDescription": {
+    "message": "离线核验美元支票账户流水的逐行余额和疑似重复项，导出 QBO、IIF 或 UTF-8 BOM CSV。"
+  }
+}

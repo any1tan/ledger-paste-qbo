@@ -1,0 +1,36 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {cents,dateISO,splitTable,reconcile,decimal,sample,csv,iif,qbo} from '../extension/core.mjs';
+const cfg={fid:'100',bid:'101',org:'Test & Co',routing:'000000000',account:'EXAMPLE'};
+const table=(...rows)=>'Date,Description,Amount,Balance\n'+rows.join('\n');
+test('integer cents for decimals',()=>assert.equal(cents('0.29')+cents('0.01'),30));
+test('parenthesized thousands',()=>assert.equal(cents('($2,350.40)'),-235040));
+test('CR and DR suffix',()=>{assert.equal(cents('92.2 DR'),-9220);assert.equal(cents('1 CR'),100);});
+test('reject ambiguous and overprecise money',()=>{for(const n of ['1,2.12','1.005','(-2)','2e3','-4 CR','','10000000000000000'])assert.throws(()=>cents(n));});
+test('signed cents format',()=>assert.equal(decimal(-9),'-0.09'));
+test('US leap date normalized',()=>assert.equal(dateISO('2/29/2024'),'2024-02-29'));
+test('invalid leap date rejected',()=>assert.throws(()=>dateISO('2026-02-29')));
+test('RFC-style quotes and embedded newline',()=>assert.deepEqual(splitTable('A,B\n1,"say ""hello"",\nnext"')[1],['1','say "hello",\nnext']));
+test('reject unclosed quote',()=>assert.throws(()=>splitTable('A,B\n1,"x')));
+test('tab-separated text',()=>assert.equal(reconcile('Date\tPayee\tAmount\n10/01/2026\tCafe\t-1').rows[0].amount,-100));
+test('fixed space text',()=>assert.equal(reconcile('Date  Payee  Amount\n2026-01-01  Lunch shop  -1').rows[0].memo,'Lunch shop'));
+test('normalizes debit and credit signs',()=>{const r=reconcile(sample,'auto','0');assert.equal(r.checked,4);assert.equal(r.closing,137232);assert.equal(r.rows[1].amount,-31550);});
+test('conflicting amount columns',()=>assert.throws(()=>reconcile('Date,Description,Amount,Debit\n2026-01-01,Cafe,14,14')));
+test('two active split columns rejected',()=>assert.throws(()=>reconcile('Date,Description,Debit,Credit\n2026-01-01,X,5,8')));
+test('balance mismatch by one cent',()=>{const r=reconcile(table('2026-01-01,Cafe,-1.09,7.90'),'auto','9');assert.deepEqual(r.gaps,[{line:2,expected:791,actual:790}]);});
+test('missing intermediate balance retains running amount',()=>{const r=reconcile(table('2026-01-01,A,1,100','2026-01-02,B,-2,','2026-01-03,C,3,101'));assert.equal(r.checked,1);assert.equal(r.gaps.length,0);});
+test('auto reverse descending statements',()=>assert.equal(reconcile(table('2026-01-02,B,1,2','2026-01-01,A,1,1')).gaps.length,0));
+test('same-day newest order available',()=>assert.equal(reconcile(table('2026-01-01,B,1,2','2026-01-01,A,1,1'),'newest').gaps.length,0));
+test('reject out of sequence dates',()=>assert.throws(()=>reconcile(table('2026-01-01,A,1,1','2026-01-03,B,1,2','2026-01-02,C,1,3'))));
+test('duplicate candidate kept with row link',()=>{const r=reconcile(table('2026-01-01,Cafe,-2,8','2026-01-01,CAFE,-2,6'));assert.deepEqual(r.duplicates,[{line:3,first:2}]);assert.equal(r.rows.length,2);});
+test('CSV BOM and formula quoting',()=>{const out=csv(reconcile(table('2026-01-01,=CMD,1,1')));assert.equal(out.charCodeAt(0),65279);assert.match(out,/"'=CMD"/);});
+test('IIF balanced postings',()=>{const s=iif(reconcile(sample),'Checking','Clearing');assert.match(s,/TRNS\tGENERAL JOURNAL\t10\/06\/2026\tChecking\t-315.50/);assert.match(s,/SPL\tGENERAL JOURNAL\t10\/06\/2026\tClearing\t315.50/);});
+test('IIF accounts must be distinct, no tab injection',()=>{assert.throws(()=>iif(reconcile(sample),'A','a'));assert.throws(()=>iif(reconcile(sample),'B\tC','A'));});
+test('QBO stable ids, USD and FI fields',async()=>{const r=reconcile(sample), a=await qbo(r,cfg);assert.equal(a,await qbo(r,cfg));assert.match(a,/<ORG>Test &amp; Co<FID>100/);assert.match(a,/<INTU.BID>101/);assert.match(a,/<BALAMT>1372.32/);assert.equal(new Set([...a.matchAll(/<FITID>([0-9a-f]+)/g)].map(m=>m[1])).size,4);});
+test('QBO rejects absent bank IDs or unknowable closing balance',async()=>{await assert.rejects(qbo(reconcile(sample),{...cfg,bid:''}));await assert.rejects(qbo(reconcile('Date,Payee,Amount\n2026-01-01,Cafe,-4'),cfg));});
+test('QBO SGML special and non-ASCII memo',async()=>{const a=await qbo(reconcile(table('2026-01-01,É<&>,1,1')),cfg);assert.match(a,/&#201;&lt;&amp;&gt;/);});
+test('BOM input and repeated headers',()=>{assert.equal(reconcile('\uFEFF'+sample).rows.length,4);assert.throws(()=>reconcile('Date,Date,Payee,Amount\n2026-01-01,2026-01-01,X,1'));});
+
+test('a reversal in the credit column retains its sign',()=>assert.equal(reconcile('Date,Payee,Credit\n2026-01-01,X,-25.14').rows[0].amount,-2514));
+test('IIF preserves international text from accidental lossy conversion',()=>{const r=reconcile(table('2026-01-01,Café,1,1'));assert.throws(()=>iif(r,'Bank','Fees'),/ASCII/);assert.match(csv(r),/Café/);});
+
